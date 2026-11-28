@@ -180,3 +180,32 @@ def test_send_test_message(httpx_mock: HTTPXMock):
     requests = httpx_mock.get_requests()
     req_body = json.loads(requests[0].content)
     assert "Firmware Release Tracker - Test Notification" in req_body["text"]
+
+
+def test_send_check_failures(httpx_mock: HTTPXMock):
+    httpx_mock.add_response(method="POST", json={"ok": True}, status_code=200)
+    notifier = TelegramNotifier(bot_token="123:ABC", chat_id="456")
+
+    sent = notifier.send_check_failures(
+        [
+            {"name": "DS-2CD1043G2-LIUF", "brand": "hikvision", "reason": "captcha <blocked>", "is_new": True},
+            {"name": "Vigor 2926", "brand": "draytek", "reason": "HTTP 500", "is_new": False, "since": "2026-11-23"},
+        ]
+    )
+
+    assert sent is True
+    text = json.loads(httpx_mock.get_requests()[0].content)["text"]
+    assert "LỖI KIỂM TRA FIRMWARE" in text
+    assert "🆕 <b>[HIKVISION] DS-2CD1043G2-LIUF</b>" in text
+    assert "captcha &lt;blocked&gt;" in text
+    assert "Lỗi từ: 2026-11-23" in text
+
+
+def test_send_check_recovered(httpx_mock: HTTPXMock):
+    httpx_mock.add_response(method="POST", json={"ok": True}, status_code=200)
+    notifier = TelegramNotifier(bot_token="123:ABC", chat_id="456")
+
+    assert notifier.send_check_recovered(["DS-3E1505P-EI/M"]) is True
+    text = json.loads(httpx_mock.get_requests()[0].content)["text"]
+    assert "ĐÃ HOẠT ĐỘNG LẠI" in text
+    assert "DS-3E1505P-EI/M" in text

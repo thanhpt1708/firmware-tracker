@@ -48,6 +48,16 @@ def load_config(config_path: str = "config/models.yaml") -> list[ModelConfig]:
         raise typer.Exit(code=1)
 
 
+HEALTH_KEY = "_health"
+DEFAULT_FAILURE_REASON = "Không lấy được thông tin firmware (xem log GitHub Actions)"
+
+
+def _failure_reason(client: object) -> str:
+    """Read the human-readable failure reason a client recorded, if any."""
+    reason = getattr(client, "last_error", None)
+    return reason if isinstance(reason, str) and reason else DEFAULT_FAILURE_REASON
+
+
 def _alert_group_key(info: FirmwareInfo) -> tuple[str, str, str]:
     """Group alerts that point to the exact same firmware package."""
     if info.firmware_zip_url:
@@ -91,6 +101,8 @@ def run_tracker(
     logger.info("Starting check for %d model(s)...", len(models))
     state_changed = False
     pending_alerts: list[FirmwareInfo] = []
+    failures: dict[str, dict[str, str]] = {}
+    succeeded: set[str] = set()
 
     try:
         for model in models:
@@ -99,8 +111,10 @@ def run_tracker(
             url = model.url
             brand = model.brand.lower()
 
+            client: object
             match brand:
                 case "hikvision":
+                    client = hikvision_client
                     logger.info("Checking Hikvision '%s' (%s)...", model_name, model_id)
                     info = hikvision_client.get_latest_firmware(
                         model_id=model_id,
@@ -110,6 +124,7 @@ def run_tracker(
                         model_name_match=model.model_name_match,
                     )
                 case "tplink":
+                    client = tplink_client
                     logger.info("Checking TP-Link '%s' (%s) at %s...", model_name, model_id, url)
                     info = tplink_client.get_latest_firmware(
                         model_id=model_id,
@@ -118,12 +133,17 @@ def run_tracker(
                         hw_version=model.hw_version,
                     )
                 case "draytek" | _:
+                    client = draytek_client
                     logger.info("Checking DrayTek '%s' (%s) at %s...", model_name, model_id, url)
                     info = draytek_client.get_latest_firmware(model_id=model_id, model_name=model_name, base_url=url)
 
             if not info:
-                logger.warning("Could not fetch firmware information for %s", model_id)
+                reason = _failure_reason(client)
+                logger.warning("Could not fetch firmware information for %s: %s", model_id, reason)
+                failures[model_id] = {"name": model_name, "brand": brand, "reason": reason}
                 continue
+
+            succeeded.add(model_id)
 
             current_record = state_mgr.get_model(state, model_id)
             current_version = current_record.get("version") if current_record else None
@@ -172,6 +192,9 @@ def run_tracker(
                     if not sent and notifier.is_configured():
                         logger.warning("Failed to send notification via Telegram.")
 
+        if _process_health(state, failures, succeeded, notifier, dry_run):
+            state_changed = True
+
         if state_changed:
             if dry_run:
                 logger.info("[DRY RUN] State changes not saved.")
@@ -183,8 +206,65 @@ def run_tracker(
         hikvision_client.close()
         tplink_client.close()
 
+    if failures:
+        logger.error(
+            "Firmware check completed with %d failed model(s): %s",
+            len(failures),
+            ", ".join(failures),
+        )
+        return 1
+
     logger.info("Firmware check completed.")
     return 0
+
+
+def _process_health(
+    state: dict,
+    failures: dict[str, dict[str, str]],
+    succeeded: set[str],
+    notifier: TelegramNotifier,
+    dry_run: bool,
+) -> bool:
+    """Track failing models across runs and alert only when the situation changes.
+
+    Returns True when the health section of the state was modified.
+    """
+    health: dict[str, dict[str, str]] = dict(state.get(HEALTH_KEY) or {})
+    now = datetime.now(UTC).isoformat(timespec="seconds")
+
+    new_failure_ids = [mid for mid in failures if mid not in health]
+    recovered_ids = [mid for mid in succeeded if mid in health]
+
+    updated = dict(health)
+    for mid, item in failures.items():
+        since = health.get(mid, {}).get("since", now)
+        updated[mid] = {**item, "since": since}
+    recovered_names = [health[mid].get("name", mid) for mid in recovered_ids]
+    for mid in recovered_ids:
+        updated.pop(mid, None)
+
+    if new_failure_ids:
+        payload = [{**updated[mid], "is_new": mid in new_failure_ids} for mid in updated]
+        logger.warning("New failing model(s): %s", ", ".join(new_failure_ids))
+        if dry_run:
+            logger.info("[DRY RUN] Failure notification skipped.")
+        elif not notifier.send_check_failures(payload) and notifier.is_configured():
+            logger.warning("Failed to send failure notification via Telegram.")
+
+    if recovered_ids:
+        logger.info("Recovered model(s): %s", ", ".join(recovered_ids))
+        if dry_run:
+            logger.info("[DRY RUN] Recovery notification skipped.")
+        elif not notifier.send_check_recovered(recovered_names) and notifier.is_configured():
+            logger.warning("Failed to send recovery notification via Telegram.")
+
+    if updated == health:
+        return False
+    if updated:
+        state[HEALTH_KEY] = updated
+    else:
+        state.pop(HEALTH_KEY, None)
+    return True
 
 
 @app.command("check")

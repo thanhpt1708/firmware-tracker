@@ -112,6 +112,40 @@ class TelegramNotifier:
         message = "\n".join(lines)
         return self.send_message(message)
 
+    def send_check_failures(self, failures: list[dict[str, str | bool]]) -> bool:
+        """Alert that some models could not be checked.
+
+        Each failure dict has keys: name, brand, reason, is_new (bool) and optionally since.
+        """
+        if not failures:
+            return False
+
+        lines = [
+            f"⚠️ <b>LỖI KIỂM TRA FIRMWARE</b> ({len(failures)} model)",
+            "",
+            "Các model sau không kiểm tra được, có thể đang bỏ lỡ bản firmware mới:",
+            "",
+        ]
+        for item in failures:
+            badge = "🆕 " if item.get("is_new") else ""
+            brand = html.escape(str(item.get("brand", "")).upper())
+            name = html.escape(str(item.get("name", "")))
+            reason = html.escape(str(item.get("reason", "Không rõ nguyên nhân")))
+            since = item.get("since")
+            since_txt = f"\n   <i>Lỗi từ: {html.escape(str(since))}</i>" if since else ""
+            lines.append(f"• {badge}<b>[{brand}] {name}</b>\n   {reason}{since_txt}")
+
+        lines.extend(["", "Bot chỉ nhắc lại khi có model lỗi mới hoặc khi model đã hoạt động lại."])
+        return self.send_message("\n".join(lines))
+
+    def send_check_recovered(self, names: list[str]) -> bool:
+        """Alert that previously failing models can be checked again."""
+        if not names:
+            return False
+        escaped = "\n".join(f"• {html.escape(name)}" for name in names)
+        message = f"✅ <b>KIỂM TRA FIRMWARE ĐÃ HOẠT ĐỘNG LẠI</b>\n\n{escaped}"
+        return self.send_message(message)
+
     def send_test_message(self) -> bool:
         """Send a test message to verify Telegram bot setup."""
         test_msg = (
