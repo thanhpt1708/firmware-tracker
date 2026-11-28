@@ -227,3 +227,75 @@ def test_cli_test_telegram_command(mock_notifier_cls):
     result = runner.invoke(app, ["test-telegram"])
     assert result.exit_code == 0
     mock_notifier.send_test_message.assert_called_once()
+
+
+@patch("src.tracker.TelegramNotifier")
+@patch("src.tracker.HikvisionClient")
+def test_run_tracker_reports_failures_once_and_recovery(mock_hik_client_cls, mock_notifier_cls):
+    import json
+
+    mock_hik_client = MagicMock()
+    mock_notifier = MagicMock()
+    mock_hik_client_cls.return_value = mock_hik_client
+    mock_notifier_cls.return_value = mock_notifier
+
+    mock_hik_client.get_latest_firmware.return_value = None
+    mock_hik_client.last_error = "Hikvision trả về trang chống bot (TencentEdgeOne)"
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        config_file = os.path.join(tmpdir, "models.yaml")
+        state_file = os.path.join(tmpdir, "state.json")
+        with open(config_file, "w") as f:
+            yaml.dump(
+                {"models": [{"id": "ds-3e1505p-ei-m", "brand": "hikvision", "name": "DS-3E1505P-EI/M"}]},
+                f,
+            )
+
+        # First failing run: alert sent, non-zero exit, health recorded in state.
+        assert run_tracker(config_path=config_file, state_path=state_file) == 1
+        mock_notifier.send_check_failures.assert_called_once()
+        payload = mock_notifier.send_check_failures.call_args.args[0]
+        assert payload[0]["is_new"] is True
+        assert "chống bot" in payload[0]["reason"]
+        with open(state_file) as f:
+            assert "ds-3e1505p-ei-m" in json.load(f)["_health"]
+
+        # Still failing: no repeated Telegram alert, but still a failing exit code.
+        mock_notifier.reset_mock()
+        assert run_tracker(config_path=config_file, state_path=state_file) == 1
+        mock_notifier.send_check_failures.assert_not_called()
+
+        # Recovered: recovery alert, health cleared.
+        mock_notifier.reset_mock()
+        mock_hik_client.get_latest_firmware.return_value = FirmwareInfo(
+            model_id="ds-3e1505p-ei-m",
+            model_name="DS-3E1505P-EI/M",
+            version="1.0.0",
+            version_dir_url="https://www.hikvision.com/",
+            brand="hikvision",
+        )
+        assert run_tracker(config_path=config_file, state_path=state_file) == 0
+        mock_notifier.send_check_recovered.assert_called_once_with(["DS-3E1505P-EI/M"])
+        with open(state_file) as f:
+            assert "_health" not in json.load(f)
+
+
+@patch("src.tracker.TelegramNotifier")
+@patch("src.tracker.HikvisionClient")
+def test_run_tracker_dry_run_failure_sends_nothing(mock_hik_client_cls, mock_notifier_cls):
+    mock_hik_client = MagicMock()
+    mock_notifier = MagicMock()
+    mock_hik_client_cls.return_value = mock_hik_client
+    mock_notifier_cls.return_value = mock_notifier
+    mock_hik_client.get_latest_firmware.return_value = None
+    mock_hik_client.last_error = None
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        config_file = os.path.join(tmpdir, "models.yaml")
+        state_file = os.path.join(tmpdir, "state.json")
+        with open(config_file, "w") as f:
+            yaml.dump({"models": [{"id": "m1", "brand": "hikvision", "name": "M1"}]}, f)
+
+        assert run_tracker(config_path=config_file, state_path=state_file, dry_run=True) == 1
+        mock_notifier.send_check_failures.assert_not_called()
+        assert not os.path.exists(state_file)

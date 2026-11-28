@@ -282,3 +282,40 @@ def test_fetch_catalog_rejects_unresolved_edgeone_challenge(httpx_mock: HTTPXMoc
 
 
 
+def test_unresolved_challenge_sets_reason_and_is_fetched_once(httpx_mock: HTTPXMock):
+    catalog_url = "https://www.hikvision.com/en/support/download/firmware/"
+    blocked = (
+        "<!DOCTYPE html><html><head>"
+        "<script src='https://gcaptcha.eo.gtimg.com/TEOJsChallengeSdk-global.js'></script>"
+        "</head><body><p>" + "x" * 2000 + "</p></body></html>"
+    )
+    httpx_mock.add_response(url=catalog_url, method="GET", text=blocked, status_code=200)
+
+    with HikvisionClient() as client:
+        assert client.get_latest_firmware("7208hqhi-m1-e", "iDS-7208HQHI-M1/E", catalog_url=catalog_url) is None
+        assert "chống bot" in (client.last_error or "")
+        # A second model in the same run must not refetch the blocked catalog.
+        assert client.get_latest_firmware("ds-2cd1043g2-liuf", "DS-2CD1043G2-LIUF", catalog_url=catalog_url) is None
+        assert "chống bot" in (client.last_error or "")
+
+    assert len(httpx_mock.get_requests()) == 1
+
+
+def test_fetch_catalog_rejects_unexpected_page(httpx_mock: HTTPXMock):
+    catalog_url = "https://www.hikvision.com/en/support/download/firmware/"
+    httpx_mock.add_response(
+        url=catalog_url, method="GET", text="<html><body>" + "maintenance " * 200 + "</body></html>", status_code=200
+    )
+
+    with HikvisionClient() as client:
+        assert client.fetch_catalog(catalog_url) is None
+        assert "không đúng cấu trúc" in (client.last_error or "")
+
+
+def test_get_latest_firmware_reports_missing_model(httpx_mock: HTTPXMock):
+    catalog_url = "https://www.hikvision.com/en/support/download/firmware/"
+    httpx_mock.add_response(url=catalog_url, method="GET", text=SAMPLE_HIKVISION_CATALOG_HTML, status_code=200)
+
+    with HikvisionClient() as client:
+        assert client.get_latest_firmware("ds-9999-xyz", "Unknown", catalog_url=catalog_url) is None
+        assert "ds-9999-xyz" in (client.last_error or "")

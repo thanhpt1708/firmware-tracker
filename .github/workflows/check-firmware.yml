@@ -91,7 +91,8 @@ jobs:
           uv run python src/tracker.py check $EXTRA_ARGS
 
       - name: Commit and push state changes
-        if: ${{ inputs.dry_run != true }}
+        # Save state even when some models failed, so successful checks are not lost.
+        if: ${{ !cancelled() && inputs.dry_run != true }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"

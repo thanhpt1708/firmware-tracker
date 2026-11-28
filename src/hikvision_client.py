@@ -35,6 +35,20 @@ class HikvisionClient(BaseCrawlerClient):
     def __init__(self, timeout: float = 30.0, client: httpx.Client | None = None) -> None:
         super().__init__(timeout=timeout, client=client)
         self._cached_catalog_html: str | None = None
+        self._catalog_fetch_failed = False
+        self._catalog_error: str | None = None
+        # Human-readable reason of the most recent failure, surfaced in Telegram alerts.
+        self.last_error: str | None = None
+
+    @staticmethod
+    def _looks_like_catalog(html: str) -> bool:
+        """Sanity check that the HTML really is the firmware catalog listing."""
+        return 'class="nav-item' in html and "firmware-asstes" in html
+
+    def _fail_catalog(self, reason: str) -> None:
+        """Remember why the catalog could not be loaded for the rest of this run."""
+        self.last_error = reason
+        self._catalog_error = reason
 
     @staticmethod
     def _is_edgeone_challenge(html: str) -> bool:
@@ -119,7 +133,12 @@ class HikvisionClient(BaseCrawlerClient):
         """Fetch the full firmware catalog HTML (caches in-memory during session)."""
         if self._cached_catalog_html is not None:
             return self._cached_catalog_html
+        if self._catalog_fetch_failed:
+            # Avoid hammering the site once per model after a failed fetch.
+            self.last_error = self._catalog_error
+            return None
 
+        self._catalog_fetch_failed = True
         try:
             logger.info("Fetching Hikvision firmware catalog from %s...", catalog_url)
             resp = self.client.get(catalog_url)
@@ -147,13 +166,23 @@ class HikvisionClient(BaseCrawlerClient):
                 resp.headers.get("content-length"),
                 resp.headers.get("server"),
             )
-            if resp.status_code == 200 and len(resp.text) > 1000 and not self._is_edgeone_challenge(resp.text):
+            if resp.status_code == 200 and self._is_edgeone_challenge(resp.text):
+                self._fail_catalog("Hikvision trả về trang chống bot (TencentEdgeOne) mà bộ giải không xử lý được")
+                logger.error("%s (Length: %d).", self.last_error, len(resp.text))
+                return None
+            if resp.status_code == 200 and not self._looks_like_catalog(resp.text):
+                self._fail_catalog(f"Catalog Hikvision không đúng cấu trúc ({len(resp.text)} bytes)")
+                logger.error("%s, body prefix: %r", self.last_error, resp.text[:300])
+                return None
+            if resp.status_code == 200:
+                self._catalog_fetch_failed = False
                 self._cached_catalog_html = resp.text
                 logger.info(
                     "Hikvision catalog loaded successfully (%.2f MB).",
                     len(resp.text) / (1024 * 1024),
                 )
                 return self._cached_catalog_html
+            self._fail_catalog(f"Không tải được catalog Hikvision: HTTP {resp.status_code}")
             logger.error(
                 "Failed to fetch catalog: HTTP %d (Length: %d, body prefix: %r)",
                 resp.status_code,
@@ -161,6 +190,7 @@ class HikvisionClient(BaseCrawlerClient):
                 resp.text[:300],
             )
         except httpx.HTTPError as e:
+            self._fail_catalog(f"Lỗi kết nối tới Hikvision: {type(e).__name__}")
             logger.error("HTTP error while fetching Hikvision catalog: %s", e)
         return None
 
@@ -319,20 +349,26 @@ class HikvisionClient(BaseCrawlerClient):
         model_name_match: str | None = None,
     ) -> FirmwareInfo | None:
         """Find the latest firmware release for a given Hikvision model."""
+        self.last_error = None
         html = self.fetch_catalog(catalog_url)
         if not html:
+            self.last_error = self.last_error or "Không tải được catalog Hikvision"
             logger.warning("Could not obtain Hikvision catalog HTML")
             return None
 
         search_query = model_name_match or model_id
         block = self.find_model_block(html, search_query)
         if not block:
+            self.last_error = f"Không tìm thấy model '{search_query}' trong catalog Hikvision"
             logger.warning("Model block not found for '%s' in Hikvision catalog", search_query)
             return None
 
-        return self.parse_model_block(
+        info = self.parse_model_block(
             block_html=block,
             model_id=model_id,
             model_name=model_name,
             region=region,
         )
+        if info is None:
+            self.last_error = f"Không đọc được firmware của '{search_query}' trong catalog Hikvision"
+        return info
