@@ -37,35 +37,55 @@ class HikvisionClient(BaseCrawlerClient):
         self._cached_catalog_html: str | None = None
 
     @staticmethod
+    def _is_edgeone_challenge(html: str) -> bool:
+        """Return True if the HTML appears to be a TencentEdgeOne JS bot challenge page."""
+        if len(html) > 200_000:
+            return False
+        return any(
+            marker in html
+            for marker in ("EO-Bot-Js-Token", "EOJsChallengeSDK", "TEOJsChallengeSdk", "EO_Bot_Ssid")
+        )
+
+    @staticmethod
     def _solve_edgeone_challenge(js_html: str) -> dict[str, str] | None:
-        """Solve TencentEdgeOne JS bot challenge (__tst_status and EO_Bot_Ssid cookies)."""
-        if "EO_Bot_Ssid" not in js_html or "__tst_status" not in js_html:
+        """Solve TencentEdgeOne JS bot challenge (EO-Bot-Js-Token or __tst_status/EO_Bot_Ssid)."""
+        if not HikvisionClient._is_edgeone_challenge(js_html):
             return None
 
-        script_match = re.search(
-            r"<script[^>]*>(.*?)</script>",
-            js_html,
-            re.DOTALL | re.IGNORECASE,
-        )
+        inline_scripts = [
+            s.strip()
+            for s in re.findall(r"<script[^>]*>(.*?)</script>", js_html, re.DOTALL | re.IGNORECASE)
+            if s.strip()
+        ]
         node_bin = shutil.which("node")
-        if script_match and node_bin:
+        if inline_scripts and node_bin:
             runner = (
+                "const fs = require('fs');"
                 "const vm = require('vm');"
                 "const cookies = [];"
                 "const sandbox = {"
                 "  document: { set cookie(v) { cookies.push(String(v)); } },"
-                "  location: { href: '' },"
-                "  setTimeout: () => {}"
+                "  location: { href: 'https://www.hikvision.com/en/support/download/firmware/' },"
+                "  setTimeout: () => {},"
+                "  btoa: (s) => Buffer.from(String(s), 'binary').toString('base64'),"
+                "  atob: (s) => Buffer.from(String(s), 'base64').toString('binary'),"
+                "  Date, Math, JSON, String, Array, Object, Int8Array, Uint8Array,"
+                "  encodeURIComponent, decodeURIComponent, unescape, escape"
                 "};"
-                "vm.runInNewContext(process.argv[1], sandbox, { timeout: 1000 });"
+                "sandbox.window = sandbox;"
+                "sandbox.self = sandbox;"
+                "sandbox.globalThis = sandbox;"
+                "const code = fs.readFileSync(0, 'utf8');"
+                "vm.runInNewContext(code, sandbox, { timeout: 15000 });"
                 "console.log(JSON.stringify(cookies));"
             )
             try:
                 proc = subprocess.run(  # noqa: S603
-                    [node_bin, "-e", runner, script_match.group(1)],
+                    [node_bin, "-e", runner],
+                    input="\n".join(inline_scripts),
                     capture_output=True,
                     text=True,
-                    timeout=3.0,
+                    timeout=20.0,
                     check=True,
                 )
                 raw_cookies: list[str] = json.loads(proc.stdout.strip())
@@ -75,10 +95,15 @@ class HikvisionClient(BaseCrawlerClient):
                     if "=" in pair:
                         k, v = pair.split("=", 1)
                         parsed[k.strip()] = v.strip()
-                if "__tst_status" in parsed and "EO_Bot_Ssid" in parsed:
+                if "EO-Bot-Js-Token" in parsed or (
+                    "__tst_status" in parsed and "EO_Bot_Ssid" in parsed
+                ):
                     return parsed
             except (subprocess.SubprocessError, json.JSONDecodeError, OSError) as e:
                 logger.debug("Node VM challenge evaluation failed, falling back to regex: %s", e)
+
+        if "EO_Bot_Ssid" not in js_html or "__tst_status" not in js_html:
+            return None
 
         nums = [int(x) for x in re.findall(r"[A-Za-z_]\w*:(\d+)", js_html)]
         ssid_parts = re.findall(r"\(t,(\d+)\)", js_html)
@@ -122,7 +147,7 @@ class HikvisionClient(BaseCrawlerClient):
                 resp.headers.get("content-length"),
                 resp.headers.get("server"),
             )
-            if resp.status_code == 200 and len(resp.text) > 1000:
+            if resp.status_code == 200 and len(resp.text) > 1000 and not self._is_edgeone_challenge(resp.text):
                 self._cached_catalog_html = resp.text
                 logger.info(
                     "Hikvision catalog loaded successfully (%.2f MB).",
