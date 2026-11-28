@@ -224,4 +224,61 @@ def test_solve_edgeone_challenge_with_modified_js_algorithm():
     }
 
 
+def test_fetch_catalog_solves_edgeone_js_token_challenge(httpx_mock: HTTPXMock):
+    catalog_url = "https://www.hikvision.com/en/support/download/firmware/"
+    challenge_html = (
+        "<!DOCTYPE html><html><head>"
+        "<script src='https://gcaptcha.eo.gtimg.com/TEOJsChallengeSdk-global.js'></script>"
+        "</head><body><script>"
+        "window.solveChallenge = function(a, b) { return { token: 'local#' + btoa(a + ':' + b) }; };"
+        "(function(){var c='EO-Bot-Js-Token';var r=window.solveChallenge('abc','123');"
+        "document.cookie=c+'='+r.token+'; path=/; max-age=3600; domain=.hikvision.com';"
+        "location.href=location.href.replace(/[?&]tads/,'');})();"
+        "</script></body></html>"
+    )
+
+    httpx_mock.add_response(
+        url=catalog_url,
+        method="GET",
+        text=challenge_html,
+        headers={"set-cookie": "path=/", "server": "TencentEdgeOne"},
+        status_code=200,
+    )
+    httpx_mock.add_response(
+        url=catalog_url,
+        method="GET",
+        text=SAMPLE_HIKVISION_CATALOG_HTML,
+        status_code=200,
+    )
+
+    with HikvisionClient() as client:
+        html = client.fetch_catalog(catalog_url)
+        assert html == SAMPLE_HIKVISION_CATALOG_HTML
+        assert client.client.cookies.get("EO-Bot-Js-Token") == "local#YWJjOjEyMw=="
+
+
+def test_fetch_catalog_rejects_unresolved_edgeone_challenge(httpx_mock: HTTPXMock):
+    catalog_url = "https://www.hikvision.com/en/support/download/firmware/"
+    # Large (>1000 bytes) EdgeOne challenge HTML that fails to produce cookies
+    broken_challenge = (
+        "<!DOCTYPE html><html><head>"
+        "<script src='https://gcaptcha.eo.gtimg.com/TEOJsChallengeSdk-global.js'></script>"
+        "</head><body><script>throw new Error('broken'); /* EO-Bot-Js-Token "
+        + ("x" * 2000)
+        + " */</script></body></html>"
+    )
+
+    httpx_mock.add_response(
+        url=catalog_url,
+        method="GET",
+        text=broken_challenge,
+        headers={"server": "TencentEdgeOne"},
+        status_code=200,
+    )
+
+    with HikvisionClient() as client:
+        assert client.fetch_catalog(catalog_url) is None
+
+
+
 
