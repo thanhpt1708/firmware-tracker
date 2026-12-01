@@ -9,7 +9,7 @@
     "firmware_size": "32M",
     "release_note_url": "https://fw.draytek.com.tw/Vigor2926/Firmware/v3.9.9.13/DrayTek_Vigor2926_V3.9.9.13_release-note.pdf",
     "release_date": "2026-09-30 09:41",
-    "last_checked": "2026-11-30T09:24:47.830106+00:00"
+    "last_checked": "2026-12-01T16:59:21.195420+00:00"
   },
   "deco-m4-v1": {
     "model_id": "deco-m4-v1",
@@ -23,7 +23,7 @@
     "release_date": "2025-12-12",
     "brand": "tplink",
     "changelog": "New Features/Enhancements:\n1. Improved system stability and security.\n2. Added support for OpenVPN and kill switch.",
-    "last_checked": "2026-11-30T09:24:51.268133+00:00"
+    "last_checked": "2026-12-01T16:59:25.656222+00:00"
   },
   "deco-x60-v3.2": {
     "model_id": "deco-x60-v3.2",
@@ -37,7 +37,7 @@
     "release_date": "2026-06-15",
     "brand": "tplink",
     "changelog": "New Features/Enhancements:\n1. Added the 5G bandwidth switch feature.\n2. Improved overall system stability and security.",
-    "last_checked": "2026-11-30T09:24:51.601648+00:00"
+    "last_checked": "2026-12-01T16:59:25.964309+00:00"
   },
   "7208hqhi-m1-e": {
     "model_id": "7208hqhi-m1-e",
@@ -51,7 +51,7 @@
     "release_date": "2025-12-17",
     "brand": "hikvision",
     "changelog": null,
-    "last_checked": "2026-11-30T09:24:50.009996+00:00"
+    "last_checked": "2026-12-01T16:59:24.460338+00:00"
   },
   "ds-2cd1043g2-liuf": {
     "model_id": "ds-2cd1043g2-liuf",
@@ -65,7 +65,7 @@
     "release_date": "2026-08-27",
     "brand": "hikvision",
     "changelog": null,
-    "last_checked": "2026-11-30T09:24:50.173842+00:00"
+    "last_checked": "2026-12-01T16:59:24.782078+00:00"
   },
   "archer-c50-v3": {
     "model_id": "archer-c50-v3",
@@ -79,7 +79,7 @@
     "release_date": "2018-04-20",
     "brand": "tplink",
     "changelog": "For Archer C50(EU)3.0\nFixed WPA2 (KRACKs) vulnerability.",
-    "last_checked": "2026-11-30T09:24:52.022044+00:00"
+    "last_checked": "2026-12-01T16:59:26.390435+00:00"
   },
   "archer-c20-v4": {
     "model_id": "archer-c20-v4",
@@ -93,7 +93,7 @@
     "release_date": "2025-01-21",
     "brand": "tplink",
     "changelog": "Enhance device security.",
-    "last_checked": "2026-11-30T09:24:52.474089+00:00"
+    "last_checked": "2026-12-01T16:59:26.781466+00:00"
   },
   "ds-2cd1143g2-liuf": {
     "model_id": "ds-2cd1143g2-liuf",
@@ -121,7 +121,7 @@
     "release_date": "2026-08-27",
     "brand": "hikvision",
     "changelog": null,
-    "last_checked": "2026-11-30T09:24:50.328077+00:00"
+    "last_checked": "2026-12-01T16:59:24.911502+00:00"
   },
   "ds-3e1505p-ei-m": {
     "model_id": "ds-3e1505p-ei-m",
@@ -135,6 +135,6 @@
     "release_date": "2026-03-16",
     "brand": "hikvision",
     "changelog": null,
-    "last_checked": "2026-11-30T09:24:50.536811+00:00"
+    "last_checked": "2026-12-01T16:59:25.096264+00:00"
   }
 }
