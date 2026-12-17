@@ -11,7 +11,7 @@
     "release_date": "2026-12-07 13:53",
     "brand": "draytek",
     "changelog": null,
-    "last_checked": "2026-12-16T12:03:11.611654+00:00"
+    "last_checked": "2026-12-17T06:51:08.421807+00:00"
   },
   "deco-m4-v1": {
     "model_id": "deco-m4-v1",
@@ -25,7 +25,7 @@
     "release_date": "2025-12-12",
     "brand": "tplink",
     "changelog": "New Features/Enhancements:\n1. Improved system stability and security.\n2. Added support for OpenVPN and kill switch.",
-    "last_checked": "2026-12-16T12:03:17.438454+00:00"
+    "last_checked": "2026-12-17T06:51:13.022313+00:00"
   },
   "deco-x60-v3.2": {
     "model_id": "deco-x60-v3.2",
@@ -39,7 +39,7 @@
     "release_date": "2026-06-15",
     "brand": "tplink",
     "changelog": "New Features/Enhancements:\n1. Added the 5G bandwidth switch feature.\n2. Improved overall system stability and security.",
-    "last_checked": "2026-12-16T12:03:19.101120+00:00"
+    "last_checked": "2026-12-17T06:51:13.344267+00:00"
   },
   "7208hqhi-m1-e": {
     "model_id": "7208hqhi-m1-e",
@@ -53,7 +53,7 @@
     "release_date": "2025-12-17",
     "brand": "hikvision",
     "changelog": null,
-    "last_checked": "2026-12-16T12:03:14.791640+00:00"
+    "last_checked": "2026-12-17T06:51:11.974193+00:00"
   },
   "ds-2cd1043g2-liuf": {
     "model_id": "ds-2cd1043g2-liuf",
@@ -67,7 +67,7 @@
     "release_date": "2026-08-27",
     "brand": "hikvision",
     "changelog": null,
-    "last_checked": "2026-12-16T12:03:14.925560+00:00"
+    "last_checked": "2026-12-17T06:51:12.102881+00:00"
   },
   "archer-c50-v3": {
     "model_id": "archer-c50-v3",
@@ -81,7 +81,7 @@
     "release_date": "2018-04-20",
     "brand": "tplink",
     "changelog": "For Archer C50(EU)3.0\nFixed WPA2 (KRACKs) vulnerability.",
-    "last_checked": "2026-12-16T12:03:19.421765+00:00"
+    "last_checked": "2026-12-17T06:51:13.691270+00:00"
   },
   "archer-c20-v4": {
     "model_id": "archer-c20-v4",
@@ -95,7 +95,7 @@
     "release_date": "2025-01-21",
     "brand": "tplink",
     "changelog": "Enhance device security.",
-    "last_checked": "2026-12-16T12:03:19.824281+00:00"
+    "last_checked": "2026-12-17T06:51:14.000238+00:00"
   },
   "ds-2cd1143g2-liuf": {
     "model_id": "ds-2cd1143g2-liuf",
@@ -123,7 +123,7 @@
     "release_date": "2026-08-27",
     "brand": "hikvision",
     "changelog": null,
-    "last_checked": "2026-12-16T12:03:15.060446+00:00"
+    "last_checked": "2026-12-17T06:51:12.398798+00:00"
   },
   "ds-3e1505p-ei-m": {
     "model_id": "ds-3e1505p-ei-m",
@@ -137,6 +137,6 @@
     "release_date": "2026-03-16",
     "brand": "hikvision",
     "changelog": null,
-    "last_checked": "2026-12-16T12:03:15.265757+00:00"
+    "last_checked": "2026-12-17T06:51:12.522879+00:00"
   }
 }
